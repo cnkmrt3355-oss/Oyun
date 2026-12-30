@@ -1,0 +1,172 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Siyasi Dünya Haritası</title>
+<meta name="claude:search" content="Türkçe, etkileşimli siyasi dünya haritası. Sürükleyip yakınlaştırılır, bir ülkeye dokununca adı ve komşuları görünür. Hearts of Iron tarzı strateji oyunu haritası.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--panel:#e8e2d0;--ink:#1d2227;--line:#8a7a4e;box-sizing:border-box}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--panel:#232a31;--ink:#e8e2d0;--line:#a8945c;color-scheme:dark}}
+:root[data-theme=dark]{--panel:#232a31;--ink:#e8e2d0;--line:#a8945c;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#24445a;font-family:'Barlow Condensed',sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.box{position:fixed;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:3px}
+.box{background:#262b27;color:#e6dfc8;border-color:#8d7c4c;color-scheme:dark;touch-action:pan-x pan-y}
+button{font:500 14px 'Barlow Condensed',sans-serif;color:inherit;background:#343a34;border:1px solid #8d7c4c;border-radius:2px;padding:3px 7px;cursor:pointer;white-space:nowrap}
+button.on{background:#8d7c4c;color:#15170f}button:disabled{opacity:.45}
+#top{left:env(safe-area-inset-left,0px);top:env(safe-area-inset-top,0px);max-width:100%;display:flex;background:none;border:0}
+#flag{font-size:30px;width:52px;height:54px;padding:0;flex:none;border-width:2px}
+#stack{min-width:0}.row{display:flex;overflow-x:auto;scrollbar-width:none}
+#res{background:#262b27ee;border-bottom:1px solid #8d7c4c;height:22px}.res{flex:none;padding:0 7px;font-size:13px;font-weight:700;line-height:21px;border-right:1px solid #555a45;white-space:nowrap}
+#menu{gap:2px;padding:2px}#menu button{flex:none;width:34px;height:30px;padding:0;font-size:17px}
+#clock{right:env(safe-area-inset-right,0px);top:env(safe-area-inset-top,0px);text-align:center;padding:2px}
+#date{display:block;width:128px;font-size:15px;font-weight:700;border:0;background:none}
+#speed{display:flex;gap:2px;width:128px;padding:2px 4px;background:none;border:0}#speed i{flex:1;height:5px;background:#555a45}#speed i.f{background:#d9b95b}
+#br{right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);padding:2px;width:134px}#br .row{gap:2px;margin-bottom:2px}#br .row button{flex:1;padding:2px}
+#mini{position:static;display:block;width:128px;height:64px;cursor:pointer}
+#army{left:50%;transform:translateX(-50%);bottom:calc(2px + env(safe-area-inset-bottom,0px));padding:2px}
+#side,#info{left:env(safe-area-inset-left,0px);top:calc(58px + env(safe-area-inset-top,0px));width:min(230px,70vw);max-height:calc(100% - 62px);overflow:auto;padding:8px;z-index:2}
+#side button{display:block;width:100%;text-align:left;margin-top:4px}#side #x{width:auto;float:right;margin:0}
+@media(max-width:699px){#clock{top:calc(58px + env(safe-area-inset-top,0px))}#army{left:4px;transform:none}}
+[hidden]{display:none!important}
+h1{margin:0 0 6px;font-size:20px}#nb{display:flex;flex-wrap:wrap;gap:4px}p{margin:0 0 6px;font-size:15px}
+</style></head><body>
+<canvas id="cv" aria-label="Siyasi dünya haritası"></canvas>
+<div id="top" class="box"><button id="flag" aria-label="Hükümet"></button><div id="stack"><div class="row" id="res"></div><div class="row" id="menu"></div></div></div>
+<div id="clock" class="box"><button id="date" aria-label="Oynat veya duraklat"></button><button id="speed" aria-label="Oyun hızı"><i></i><i></i><i></i><i></i><i></i></button></div>
+<div id="side" class="box" hidden></div>
+<div id="army" class="box"><button disabled>🎖️ Yeni ordu</button></div>
+<div id="br" class="box"><div class="row"><button id="mPol" class="on">Siyasi</button><button id="mTer">Arazi</button><button id="mName" class="on">Adlar</button></div><canvas id="mini" width="256" height="128" aria-label="Küçük harita"></canvas></div>
+<div id="info" class="box" hidden><h1 id="name"></h1><p id="sub"></p><p><button id="playas">Bu ülkeyle oyna</button></p><div id="nb"></div></div>
+<div id="setup" style="position:fixed;inset:0;z-index:9;background:#1d2227;color:#e6dfc8;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:28px;text-align:center">
+<h1>Harita paketini kur</h1><p>Dünya arazi verisi bir kez indirilir (tahminen birkaç yüz MB). Wi-Fi kullan ve ekranı açık tut.</p>
+<progress id="bar" value="0" max="1" style="width:100%"></progress><p id="msg"></p><button id="get">Haritayı indir</button><button id="skip" hidden>Şimdilik indirmeden oyna</button></div>
+<script src="ulkeler.js"></script>
+<script src="arazi-1.js"></script>
+<script src="arazi-2.js"></script>
+<script>
+const COL=['#b5806a','#8c9a68','#c2a764','#7f8fa6','#9b7b96','#6f9a91','#a99a80','#ad6f72'];
+/* ARAZİ: genel görünüm + yalnız ekranda gereken 32 karodan yüklenen tam çözünürlük (10800x5400) */
+let terrain=false;const cache=new Map(),load=src=>{const i=new Image();i.onload=()=>draw();i.src=src;return i},over=load(OVER);
+function tile(k){let i=cache.get(k);if(i)cache.delete(k);else i=load(TILES[k]);cache.set(k,i);return i}
+/* KESKİN KATMAN: gerçek yükseklik karoları (AWS Terrain Tiles), kabartma telefonda çizilir */
+const DEM='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/',hd=new Map();let base2,busy=0,db=null;
+const PACK=7,ROWS=[26,89];
+const idb=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}),store=m=>db.transaction('t',m).objectStore('t');
+async function tileBlob(key){if(db){const b=await idb(store('readonly').get(key));if(b)return b}
+ const r=await fetch(DEM+key+'.png',{signal:AbortSignal.timeout(20000)});if(!r.ok)throw r.status;return r.blob()}
+function colors(){const c=document.createElement('canvas');c.width=2700;c.height=1350;const x=c.getContext('2d');x.filter='blur(1px)';x.drawImage(over,0,0);return x.getImageData(0,0,2700,1350).data}
+const lat=(y,n)=>Math.atan(Math.sinh(Math.PI*(1-2*y/n)));
+function shade(img,z,tx_,ty_){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0);
+ const im=x.getImageData(0,0,256,256),d=im.data,E=new Float32Array(65536),n=2**z;for(let i=0;i<65536;i++)E[i]=d[i*4]*256+d[i*4+1]+d[i*4+2]/256-32768;
+ base2=base2||colors();
+ for(let j=0;j<256;j++){const la=lat(ty_+(j+.5)/256,n),m=40075016*Math.cos(la)/(256*n),ex=(z<8?3.5:2.2)/(2*m),v=Math.min(1349,Math.max(0,(.5-la/Math.PI)*1350|0));
+  for(let i=0;i<256;i++){const k=j*256+i,e=E[k],o=k*4;
+   if(e<=0){const t=Math.min(1,-e/4000);d[o]=178-60*t;d[o+1]=208-55*t;d[o+2]=232-35*t;continue}
+   const dx=(E[i<255?k+1:k]-E[i?k-1:k])*ex,dy=(E[j<255?k+256:k]-E[j?k-256:k])*ex;
+   const l=(dx*.5+dy*.5+.707)/Math.sqrt(dx*dx+dy*dy+1),f=.45+.78*Math.max(0,l),q=(v*2700+(((tx_+i/256)/n*2700)|0))*4,snow=e>2800?Math.min(.6,(e-2800)/2000):0;
+   let r=base2[q],gr=base2[q+1],b=base2[q+2];if(b>r+12&&b>gr){r=150;gr=170;b=130}
+   d[o]=(r+(245-r)*snow)*f;d[o+1]=(gr+(245-gr)*snow)*f;d[o+2]=(b+(245-b)*snow)*f}}
+ x.putImageData(im,0,0);return c}
+function hdTile(z,x,y){const key=z+'/'+x+'/'+y;let t=hd.get(key);if(t){hd.delete(key);hd.set(key,t);return t.c}
+ if(busy>=8||!over.complete)return;t={};hd.set(key,t);busy++;
+ const bad=()=>{busy--;setTimeout(()=>{hd.delete(key);draw()},5000)};
+ tileBlob(key).then(b=>{const i=new Image(),u=URL.createObjectURL(b);i.onload=()=>{busy--;URL.revokeObjectURL(u);t.c=shade(i,z,x,y);draw()};i.onerror=bad;i.src=u}).catch(bad);
+ if(hd.size>220)hd.delete(hd.keys().next().value)}
+function drawHD(x,z){
+ const n=2**z,sz=W*s/n,Y=a=>ty+(90-a*180/Math.PI)/180*H*s,my=py=>{const a=(90-(py-ty)/s/H*180)*Math.PI/180;return (1-Math.asinh(Math.tan(Math.max(-1.48,Math.min(1.48,a))))/Math.PI)/2*n};
+ for(let j=Math.max(0,my(0)|0);j<=Math.min(n-1,my(h)|0);j++)for(let i=Math.max(0,(-x/sz)|0);i<n&&x+i*sz<w;i++){const c=hdTile(z,i,j);if(!c)continue;
+  for(let q=0;q<4;q++){const a=Y(lat(j+q/4,n)),b=Y(lat(j+(q+1)/4,n));g.drawImage(c,0,q*64,256,64,x+i*sz,a,sz+.6,b-a+.6)}}}
+function drawTerrain(copies){g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+ const T=1350*W/10800,px=W/10800,used=new Set();
+ copies.forEach(x=>{g.setTransform(dpr,0,0,dpr,0,0);
+  if(over.complete)g.drawImage(over,x,ty,W*s,H*s);
+  if(s*dpr*W<=2700*1.1)return;
+  
+  for(let j=0;j<4;j++)for(let i=0;i<8;i++){const X=x+i*T*s,Y=ty+j*T*s;if(X>w||Y>h||X+T*s<0||Y+T*s<0)continue;
+   const k=j*8+i,t=tile(k);used.add(k);if(!t.complete||!t.width)continue;const l=i?1:0,u=j?1:0;
+   g.drawImage(t,X-l*px*s,Y-u*px*s,t.width*px*s,t.height*px*s)}
+  const d=Math.min(12,Math.round(Math.log2(W*s*dpr/256)));if(d<6)return;drawHD(x,PACK);if(d>PACK&&navigator.onLine)drawHD(x,d)});
+ for(const k of cache.keys()){if(cache.size<=12)break;if(!used.has(k))cache.delete(k)}}
+C.forEach(c=>{const p=new Path2D(),e=new Path2D();let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+ c.p.forEach(poly=>poly.forEach(r=>{for(let i=0;i<r.length;i+=2){const x=r[i],y=r[i+1];i?p.lineTo(x,y):p.moveTo(x,y);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}p.closePath();for(let i=0;i<r.length;i+=2){const j=(i+2)%r.length,a=r[i],b=r[j];if((a===b&&a%W===0)||(r[i+1]>=H&&r[j+1]>=H))continue;e.moveTo(a,r[i+1]);e.lineTo(b,r[j+1])}}));c.edge=e;
+ c.path=p;c.box=[x0,y0,x1,y1];c.owner=c.id;c.color=COL[c.c]});
+const byArea=C.filter(c=>c.l).sort((a,b)=>b.l[3]-a.l[3]);
+const cv=document.getElementById('cv'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
+let names=true,s=1,tx=0,ty=0,sel=null,w,h,dpr,wait=false;
+const maxS=()=>terrain&&!navigator.onLine?6:24,minS=()=>Math.max(w/W,h/H*1.6);
+function clamp(){s=Math.min(Math.max(s,minS()),maxS());const m=W*s;tx=((tx%m)+m)%m-m;ty=H*s<h?(h-H*s)/2:Math.min(0,Math.max(h-H*s,ty))}
+function draw(){if(!wait){wait=true;requestAnimationFrame(render)}}
+let base;const mini=document.getElementById('mini'),mg=mini.getContext('2d');
+function drawMini(){const k=256/W;if(!base){base=document.createElement('canvas');base.width=256;base.height=128;const b=base.getContext('2d');b.fillStyle='#24445a';b.fillRect(0,0,256,128);b.scale(k,k);C.forEach(c=>{b.fillStyle=c.color;b.fill(c.path,'evenodd')})}
+ mg.drawImage(base,0,0);mg.strokeStyle='#ffe08a';mg.lineWidth=3;const x=(((-tx/s)%W)+W)%W*k;[x,x-256].forEach(v=>mg.strokeRect(v,-ty/s*k,w/s*k,h/s*k))}
+mini.onclick=e=>{const r=mini.getBoundingClientRect();tx=w/2-(e.clientX-r.left)/r.width*W*s;ty=h/2-(e.clientY-r.top)/r.height*H*s;draw()};
+function render(){wait=false;clamp();g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#24445a';g.fillRect(0,0,w,h);
+ const copies=[];for(let x=tx-W*s;x<w+W*s;x+=W*s)copies.push(x);
+ const vis=(c,x)=>c.box[2]*s+x>0&&c.box[0]*s+x<w&&c.box[3]*s+ty>0&&c.box[1]*s+ty<h;
+ const layer=fn=>copies.forEach(x=>{g.setTransform(s*dpr,0,0,s*dpr,x*dpr,ty*dpr);C.forEach(c=>vis(c,x)&&fn(c))});
+ if(!terrain)layer(c=>{g.fillStyle=c.color;g.fill(c.path,'evenodd')});
+ else{drawTerrain(copies);}
+ g.lineJoin=g.lineCap='round';
+ layer(c=>{g.strokeStyle=terrain?'#1c1a14b0':'#2b2a26';g.lineWidth=Math.min(terrain?1:1.6,.5+s*.4)/s;g.stroke(c.edge)});
+ if(sel)layer(c=>{if(c===sel){g.fillStyle='#ffffff40';g.fill(c.path,'evenodd');g.strokeStyle='#ffe08a';g.lineWidth=3/s;g.stroke(c.edge)}});
+ drawMini();g.setTransform(dpr,0,0,dpr,0,0);g.textAlign='center';g.textBaseline='middle';const used=[];
+ if(names)byArea.forEach(c=>copies.forEach(x=>{const px=c.l[0]*s+x,py=c.l[1]*s+ty;if(px<0||px>w||py<0||py>h)return;
+  let f=Math.min(30,c.l[2]*s/(c.n.length*.5));
+  for(;f>=9;f*=.75){g.font=`700 ${f}px 'Barlow Condensed',sans-serif`;
+   const tw=g.measureText(c.n).width/2,r=[px-tw,py-f/2,px+tw,py+f/2];
+   if(used.some(u=>r[0]<u[2]&&r[2]>u[0]&&r[1]<u[3]&&r[3]>u[1]))continue;used.push(r);
+   g.lineWidth=3;g.strokeStyle='#14181ccc';g.strokeText(c.n,px,py);g.fillStyle='#f6f0dc';g.fillText(c.n,px,py);break}}))}
+function zoom(k,x=w/2,y=h/2){const n=Math.min(Math.max(s*k,minS()),maxS());tx=x-(x-tx)*n/s;ty=y-(y-ty)*n/s;s=n;draw()}
+function select(c,go){if(c&&!$('side').hidden){$('side').hidden=true;document.querySelectorAll('#menu .on').forEach(b=>b.classList.remove('on'))}sel=c;$('info').hidden=!c;if(c){$('name').textContent=c.n;$('sub').textContent=c.nb.length?'Kara komşuları: '+c.nb.length:'Kara komşusu yok';
+ $('nb').replaceChildren(...c.nb.map(i=>{const b=document.createElement('button');b.textContent=C[i].n;b.onclick=()=>select(C[i],true);return b}));
+ if(go&&c.l){tx=w/2-c.l[0]*s;ty=h*.35-c.l[1]*s}}draw()}
+function pick(px,py){const x=(((px-tx)/s)%W+W)%W,y=(py-ty)/s;g.setTransform(1,0,0,1,0,0);
+ select(C.find(c=>[x,x+W,x-W].some(v=>g.isPointInPath(c.path,v,y,'evenodd')))||null)}
+const pts=new Map();let moved=0;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!pts.size)moved=0;else moved=99;pts.set(e.pointerId,[e.clientX,e.clientY])};
+cv.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];
+ if(pts.size===1){tx+=n[0]-o[0];ty+=n[1]-o[1]}else{const q=[...pts].find(p=>p[0]!==e.pointerId)[1],d0=Math.hypot(o[0]-q[0],o[1]-q[1]),d1=Math.hypot(n[0]-q[0],n[1]-q[1]);
+  tx+=(n[0]-o[0])/2;ty+=(n[1]-o[1])/2;if(d0>0)zoom(d1/d0,(n[0]+q[0])/2,(n[1]+q[1])/2)}
+ moved+=Math.hypot(n[0]-o[0],n[1]-o[1]);pts.set(e.pointerId,n);draw()};
+cv.onpointerup=e=>{pts.delete(e.pointerId);if(!pts.size&&moved<8)pick(e.clientX,e.clientY)};
+cv.onpointercancel=e=>pts.delete(e.pointerId);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+function size(){dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;cv.width=w*dpr;cv.height=h*dpr;draw()}
+function home(){s=Math.max(w/W,h/H*3.5);tx=w/2-4779*s;ty=h/2-1092*s;draw()}
+addEventListener('resize',size);
+[['⚡','Siyasi güç',120],['⚖️','İstikrar','%60'],['⚔️','Savaş desteği','%35'],['👥','İnsan gücü','450B'],['🏗️','Sivil fab.',20],['🏭','Askeri fab.',12],['🛢️','Yakıt','5B'],['🚢','Konvoy',100],['⭐','Komuta',0]].forEach(([i,n,v])=>{const d=document.createElement('div');d.className='res';d.textContent=i+' '+v;d.title=n;$('res').append(d)});
+const MENU={'Hükümet':['👑','Ulusal odak','Yasalar','Danışmanlar'],'Kararlar':['📜','Siyasi kararlar','Ekonomik kararlar'],'Araştırma':['🔬','Piyade','Topçu','Zırhlı','Hava','Deniz','Sanayi'],'Diplomasi':['🤝','İlişkiler','İttifaklar','Savaş ilanı'],'Ticaret':['💱','İthalat','İhracat'],'İnşaat':['🏗️','Sivil fabrika','Askeri fabrika','Altyapı'],'Üretim':['🏭','Silah','Araç','Uçak','Gemi'],'Ordu':['🎖️','Tümen şablonları','Asker al','Konuşlandır'],'Lojistik':['🚚','İkmal','Stoklar']};
+let open=null;
+function panel(k){open=k===open?null:k;const d=$('side');d.hidden=!open;[...$('menu').children].forEach(b=>b.classList.toggle('on',b.dataset.k===open));if(!open)return;
+ select(null);d.innerHTML=`<button id="x" aria-label="Kapat">✕</button><h1>${open}</h1>`+MENU[open].slice(1).map(t=>`<button disabled>${t} (yakında)</button>`).join('');$('x').onclick=()=>panel(open)}
+Object.entries(MENU).slice(1).forEach(([k,v])=>{const b=document.createElement('button');b.dataset.k=k;b.textContent=v[0];b.title=k;b.setAttribute('aria-label',k);b.onclick=()=>panel(k);$('menu').append(b)});
+let me;function setMe(c){me=c;$('flag').textContent=c.f||'🏳️';$('flag').title=c.n}
+setMe(C.find(c=>c.id==='792'));$('flag').onclick=()=>panel('Hükümet');
+$('playas').onclick=()=>{setMe(sel);select(null)};
+let speed=3,running=false,day=new Date(2027,0,1),timer;
+function clock(){$('date').textContent=(running?'▶ ':'❚❚ ')+day.toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'});
+ [...$('speed').children].forEach((p,i)=>p.className=i<speed?'f':'');
+ clearInterval(timer);if(running)timer=setInterval(()=>{day.setDate(day.getDate()+1);clock()},[2000,1000,500,250,100][speed-1])}
+$('date').onclick=()=>{running=!running;clock()};$('speed').onclick=()=>{speed=speed%5+1;clock()};clock();
+function mode(t){terrain=t;if(!t)cache.clear();$('mTer').classList.toggle('on',t);$('mPol').classList.toggle('on',!t);zoom(1)}
+$('mTer').onclick=()=>mode(true);$('mPol').onclick=()=>mode(false);
+$('mName').onclick=()=>{names=!names;$('mName').classList.toggle('on',names);draw()};
+async function open_(){const r=indexedDB.open('harita',1);r.onupgradeneeded=()=>r.result.createObjectStore('t');db=await idb(r)}
+function fault(m){$('msg').textContent=m;$('get').disabled=false;$('skip').hidden=false}
+async function install(){$('get').disabled=true;$('skip').hidden=true;
+ try{if(!db)await open_();navigator.storage&&navigator.storage.persist&&navigator.storage.persist();
+  const have=new Set(await idb(store('readonly').getAllKeys())),todo=[],n=2**PACK,total=n*(ROWS[1]-ROWS[0]+1);
+  for(let y=ROWS[0];y<=ROWS[1];y++)for(let x=0;x<n;x++){const k=PACK+'/'+x+'/'+y;if(!have.has(k))todo.push(k)}
+  let done=total-todo.length,errors=0;
+  const worker=async()=>{while(todo.length&&errors<20){const k=todo.pop();try{const b=await tileBlob(k);await idb(store('readwrite').put(b,k));done++;errors=0}catch(e){if(e&&e.name==='QuotaExceededError')throw e;todo.unshift(k);errors++}
+   $('bar').value=done/total;$('msg').textContent='%'+Math.floor(done/total*100)+' indirildi'}};
+  await Promise.all(Array.from({length:8},worker));
+  if(done<total)return fault('İndirme durdu. İnterneti kontrol edip tekrar bas; kaldığı yerden sürer.');
+  await idb(store('readwrite').put(1,'ok'));$('setup').hidden=true;hd.clear();draw()
+ }catch(e){fault(e&&e.name==='QuotaExceededError'?'Cihazda yeterli boş yer yok.':'Bu görüntüleyici indirmeye izin vermiyor. Dosyayı Chrome’da aç.')}}
+$('get').onclick=install;$('skip').onclick=()=>{$('setup').hidden=true};
+open_().then(async()=>{if(await idb(store('readonly').get('ok')))$('setup').hidden=true}).catch(()=>fault('Bu görüntüleyici veri saklayamıyor. Dosyayı Chrome’da aç.'));
+addEventListener('online',draw);addEventListener('offline',()=>{zoom(1)});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(open)panel(open);select(null)}});size();home();document.fonts&&document.fonts.ready.then(draw);
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+</script></body></html>
